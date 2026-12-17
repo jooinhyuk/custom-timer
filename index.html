@@ -226,7 +226,7 @@
         <label>쉬는 시간 (OFF)
           <div class="time-pair"><input id="restMin" type="number" min="0" value="1"><span>:</span><input id="restSec" type="number" min="0" max="59" value="0"></div>
         </label>
-        <label>구간 끝나고 쉬는 시간 (0이면 OFF와 같게)
+        <label>1라운드 끝나고 쉬는 시간 (0이면 OFF와 같게)
           <div class="time-pair"><input id="blockRestMin" type="number" min="0" value="0"><span>:</span><input id="blockRestSec" type="number" min="0" max="59" value="0"></div>
         </label>
         <label>운동 방식
@@ -486,11 +486,11 @@ function buildSchedule(c) {
       const moves = c.move ? lines.length : 1;
       for (let m = 0; m < moves; m++) {
         steps.push({ type: 'work', secs: c.work, round: r, block: b, move: m, moves });
-        // 구간의 마지막 운동 뒤에는 "구간 끝나고 쉬는 시간"이 있으면 그걸 씀
-        const rest = m === moves - 1 && c.blockRest > 0 ? c.blockRest : c.rest;
-        if (rest > 0) steps.push({ type: 'rest', secs: rest, round: r, block: b, move: m, moves });
+        steps.push({ type: 'rest', secs: c.rest, round: r, block: b, move: m, moves });
       }
     });
+    // 라운드의 마지막 휴식은 "1라운드 끝나고 쉬는 시간"이 있으면 그걸 씀
+    if (c.blockRest > 0 && steps.at(-1)?.type === 'rest') steps.at(-1).secs = c.blockRest;
   }
   if (steps.at(-1)?.type === 'rest') steps.pop(); // 마지막 휴식은 생략
   return steps.filter(s => s.secs > 0);
@@ -502,8 +502,8 @@ function buildSchedule(c) {
   console.assert(s[0].type === 'prep' && s.at(-1).type === 'work' && s.at(-1).block === 1, 'schedule order', s);
   const m = buildSchedule({ work: 60, rest: 0, rounds: 3, prep: 0, move: true, blocks: [['a', 'b', 'c', 'd']] });
   console.assert(m.length === 12 && m.at(-1).round === 3 && m.at(-1).move === 3, 'move schedule', m);
-  const br = buildSchedule({ work: 180, rest: 60, blockRest: 120, rounds: 1, prep: 0, move: true, blocks: [['a', 'b'], ['r', 'r']] });
-  console.assert(br.filter(x => x.type === 'rest').map(x => x.secs).join() === '60,120,60', 'block rest', br);
+  const br = buildSchedule({ work: 180, rest: 60, blockRest: 120, rounds: 2, prep: 0, move: true, blocks: [['a', 'b'], ['r', 'r'], []] });
+  console.assert(br.filter(x => x.type === 'rest').map(x => x.secs).join() === '60,60,60,120,60,60,60', 'round rest', br);
 })();
 
 /* ---------- 비프음 (Web Audio) ---------- */
@@ -871,11 +871,11 @@ function openBrief() {
   $('briefChips').innerHTML =
     `<div><span class="red">ON</span> ${fmt(c.work)}</div>` +
     (c.rest ? `<div><span class="blue">OFF</span> ${fmt(c.rest)}</div>` : '') +
-    (c.blockRest ? `<div><span class="blue">구간 끝 OFF</span> ${fmt(c.blockRest)}</div>` : '') +
+    (c.blockRest && c.rounds > 1 ? `<div><span class="blue">라운드 끝 OFF</span> ${fmt(c.blockRest)}</div>` : '') +
     `<div>${c.rounds} 라운드</div>` +
     `<div>운동 ${s.filter(x => x.type === 'work').length}번</div>` +
     `<div>전체 ${fmt(total)}</div>`;
-  const arrow = `<div class="brief-arrow">➜${c.blockRest ? `<small>쉬기 ${fmt(c.blockRest)}</small>` : ''}</div>`;
+  const arrow = (rest = 0) => `<div class="brief-arrow">➜${rest ? `<small>쉬기 ${fmt(rest)}</small>` : ''}</div>`;
   const how = c.move ? '한 운동씩 · 쉬는 동안 다음 운동으로' : 'ON 동안 아래 운동을 계속 돌기';
   $('briefFlow').innerHTML = blocks.map((lines, b) => {
     let no = 0;
@@ -884,9 +884,9 @@ function openBrief() {
       const times = c.move && g.n > 1 ? `<span class="times">× ${g.n}번</span>` : '';
       return `<div class="item"><span class="no">${c.move && g.n > 1 ? `${no - g.n + 1}-${no}` : no}</span>${exHtml(g.name)}${times}</div>`;
     }).join('');
-    return (b ? arrow : '') +
+    return (b ? arrow() : '') +
       `<div class="brief-block"><h3>${blocks.length > 1 ? `구간 ${b + 1}` : '운동 순서'}</h3><div class="how">${how}</div>${items}</div>`;
-  }).join('') + (c.rounds > 1 ? `${arrow}<div class="brief-loop">↻<br>처음부터<br>× ${c.rounds}바퀴</div>` : '');
+  }).join('') + (c.rounds > 1 ? `${arrow(c.blockRest)}<div class="brief-loop">↻<br>처음부터<br>× ${c.rounds}바퀴</div>` : '');
   document.body.className = 'briefing';
   fitBrief();
 }
