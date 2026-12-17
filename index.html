@@ -1,0 +1,940 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workout Timer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Audiowide&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --purple: #8b5cf6;
+    --yellow: #fcd34d;
+    --red: #ff3b30;
+    --blue: #3ba7ff;
+    --title: #8b5cf6;
+    --sub: #8b5cf6;
+    --ex: #ff3b30;
+    --bg: #2a2a2a;
+    --text: #f2f2f2;
+    --muted: #9a9a9a;
+    --panel: rgba(0, 0, 0, .45);
+    --line: rgba(255, 255, 255, .12);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    color: var(--text);
+    font-family: "Audiowide", "Arial Black", sans-serif;
+    text-transform: uppercase;
+    background-color: var(--bg);
+    /* 콘크리트 질감: 노이즈 + 어두운 비네팅 */
+    background-image:
+      radial-gradient(ellipse at center, rgba(0,0,0,0) 30%, rgba(0,0,0,.75) 100%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+      linear-gradient(135deg, rgba(255,255,255,.08), rgba(0,0,0,.35));
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { color: var(--title); font-size: clamp(40px, 9vw, 96px); margin: 0; text-align: center; letter-spacing: 4px; line-height: 1; }
+  h2 { color: var(--sub); font-size: clamp(18px, 4vw, 36px); margin: 6px 0 0; text-align: center; letter-spacing: 3px; font-weight: normal; opacity: .9; }
+  .yellow { color: var(--yellow); } .red { color: var(--red); } .blue { color: var(--blue); } .ex { color: var(--ex); } .purple { color: var(--purple); }
+
+  /* ---------- 설정 화면 ---------- */
+  .summary { text-align: center; color: var(--yellow); font-size: clamp(20px, 4vw, 34px); margin: 22px 0; line-height: 1.35; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-top: 18px; backdrop-filter: blur(2px); }
+  .panel > legend, .panel-title { color: var(--purple); font-size: 16px; letter-spacing: 2px; margin-bottom: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+  label { display: block; font-size: 12px; color: var(--muted); letter-spacing: 1px; }
+  input, select, textarea {
+    width: 100%; margin-top: 6px; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--line); background: rgba(0,0,0,.55); color: var(--text);
+    font-family: inherit; font-size: 16px; text-transform: uppercase;
+  }
+  input[type=color] { height: 44px; padding: 4px; cursor: pointer; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--purple); outline-offset: 1px; }
+  .time-pair { display: flex; gap: 6px; align-items: center; }
+  .time-pair span { margin-top: 6px; color: var(--muted); }
+  .blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .block { border: 1px dashed rgba(252,211,77,.35); border-radius: 10px; padding: 12px; position: relative; }
+  .block-head { display: flex; justify-content: space-between; align-items: center; color: var(--yellow); font-size: 14px; }
+  .block textarea { min-height: 130px; resize: vertical; line-height: 1.5; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 8px; text-transform: none; font-family: system-ui, sans-serif; }
+
+  button {
+    font-family: inherit; text-transform: uppercase; letter-spacing: 2px; cursor: pointer;
+    border-radius: 10px; border: 2px solid var(--yellow); background: transparent; color: var(--yellow);
+    padding: 10px 16px; font-size: 14px;
+  }
+  button:hover { background: rgba(252,211,77,.12); }
+  button.ghost { border-color: var(--line); color: var(--muted); padding: 4px 10px; font-size: 11px; }
+  button.big { font-size: clamp(20px, 4vw, 30px); padding: 16px 40px; border-width: 3px; }
+  button.go { border-color: var(--red); color: var(--red); }
+  button.go:hover { background: rgba(255,59,48,.14); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .center { justify-content: center; }
+
+  /* ---------- 실행 화면 (TV 가로 화면 한 장에 꽉 차게) ---------- */
+  #run { display: none; }
+  body.running { overflow: hidden; }
+  body.running .wrap { max-width: none; padding: 0; }
+  body.running #setup { display: none; }
+  body.running #run { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; width: 100vw; padding: 2.5vh 3vw; }
+  /* 스톱워치: 실행 화면과 같은 틀, 가운데 큰 시계 + 랩 기록 */
+  #watch { display: none; }
+  body.watching { overflow: hidden; }
+  body.watching .wrap { max-width: none; padding: 0; }
+  body.watching #setup { display: none; }
+  body.watching #watch { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; width: 100vw; padding: 2.5vh 3vw; }
+  .watch-body { display: flex; align-items: center; justify-content: center; gap: 5vw; min-height: 0; }
+  .watch-main { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .watch-list:empty { display: none; }
+  .watch-list {
+    max-width: 40vw; max-height: 100%; overflow: hidden; padding: 3vh 2.5vw;
+    background: rgba(0,0,0,.6); border: .3vh solid rgba(252,211,77,.45); border-radius: 2vh;
+    display: flex; flex-direction: column; gap: 1.6vh; font-size: 4.4vh; line-height: 1.15;
+  }
+  .watch-list > div, .brief-block .item { display: flex; align-items: center; gap: 1.2vw; }
+  .watch-list .no, .brief-block .no { flex: none; width: 5.5vh; height: 5.5vh; border-radius: 50%; display: grid; place-items: center; background: var(--yellow); color: #111; font-size: 3.2vh; }
+  #watch .clock { font-size: 17vh; color: var(--yellow); }
+  /* 숫자마다 폭을 고정해서 숫자가 바뀌어도 글자가 좌우로 흔들리지 않게, 깜빡임도 없앰 */
+  body.watching #watch .clock { animation: none; }
+  #watchClock .d { display: inline-block; width: .8em; text-align: center; }
+  #watchClock .s { display: inline-block; width: .35em; text-align: center; }
+  #watch .phase { color: var(--yellow); }
+  body.watching.phase-work #watch .clock, body.watching.phase-work #watch .phase { color: var(--red); }
+  /* 회원 설명 화면: 구간별 운동 순서를 한 장에 */
+  #brief { display: none; }
+  body.briefing { overflow: hidden; }
+  body.briefing .wrap { max-width: none; padding: 0; }
+  body.briefing #setup { display: none; }
+  body.briefing #brief { display: grid; grid-template-rows: auto auto 1fr auto; gap: 3vh; height: 100vh; width: 100vw; padding: 2.5vh 3vw; }
+  .brief-chips { display: flex; justify-content: center; flex-wrap: wrap; gap: 1.2vw; font-size: 3.1vh; }
+  .brief-chips > div { padding: 1.2vh 2vw; border: .3vh solid var(--line); border-radius: 1.5vh; background: rgba(0,0,0,.55); }
+  /* 구간이 많아도 안 잘리게: 전체 크기를 --bf 하나로 두고 화면에 맞을 때까지 JS가 줄임 */
+  .brief-flow { --bf: 4vh; font-size: var(--bf); display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .5em .4em; min-height: 0; overflow: hidden; }
+  .brief-block { background: rgba(0,0,0,.6); border: .08em solid rgba(252,211,77,.45); border-radius: .5em; padding: .6em .7em; display: flex; flex-direction: column; gap: .35em; line-height: 1.15; min-width: 8em; }
+  .brief-block .item { gap: .4em; }
+  .brief-block h3 { margin: 0; color: var(--purple); font-size: .7em; font-weight: normal; letter-spacing: .1em; }
+  .brief-block .how { font-size: .55em; color: var(--muted); margin-top: -.3em; }
+  .brief-block .times { margin-left: auto; padding-left: .5em; color: var(--muted); font-size: .75em; }
+  .brief-block .no { width: auto; min-width: 1.4em; height: 1.4em; padding: 0 .25em; border-radius: .7em; font-size: .8em; }
+  .brief-arrow { font-size: 1.5em; color: var(--yellow); display: flex; flex-direction: column; align-items: center; }
+  .brief-arrow small { font-size: .4em; color: var(--blue); white-space: nowrap; }
+  .brief-loop { color: var(--yellow); border: .08em dashed var(--yellow); border-radius: .5em; padding: .5em .4em; text-align: center; line-height: 1.3; }
+  .laps { display: grid; grid-template-columns: repeat(3, auto); gap: .6vh 4vw; margin-top: 3vh; font-size: 3.4vh; font-variant-numeric: tabular-nums; }
+  .laps .lap-no { color: var(--yellow); }
+  .laps .lap-total { color: var(--muted); }
+  .laps .best { color: #4ade80; }
+  .run-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .run-head h1 { font-size: 7vh; text-align: left; }
+  .run-head h2 { font-size: 3vh; text-align: left; margin: .5vh 0 0; }
+  .meta { color: var(--yellow); font-size: 4.2vh; letter-spacing: .3vh; text-align: right; line-height: 1.3; }
+  #ring { position: relative; min-height: 0; }
+  #ring svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .center-clock { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; }
+  .phase { font-size: 7vh; letter-spacing: .8vh; }
+  .clock { font-size: 22vh; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 0 5vh currentColor; }
+  .card {
+    position: absolute; transform: translate(-50%, -50%); width: 27vw; padding: 2vh 1.3vw;
+    display: flex; align-items: center; gap: 1.5vw;
+    background: rgba(0,0,0,.6); border: .3vh solid rgba(252,211,77,.45); border-radius: 2vh;
+    font-size: 4.2vh; line-height: 1.15; text-align: left;
+  }
+  .card .no {
+    flex: none; width: 7vh; height: 7vh; border-radius: 50%; display: grid; place-items: center;
+    background: var(--yellow); color: #111; font-size: 4.2vh;
+  }
+  /* 이름과 개수를 나눠서: 첫 번째 값(개수·거리)은 색 칸, 나머지(무게)는 작은 글씨 */
+  .ex-text { display: flex; flex-direction: column; align-items: flex-start; gap: .2em; min-width: 0; }
+  .qty { display: flex; flex-wrap: wrap; align-items: center; gap: .1em .4em; line-height: 1.15; }
+  .qty b { font-weight: normal; font-size: .9em; color: var(--red); background: color-mix(in srgb, var(--red) 18%, transparent); border-radius: .25em; padding: .1em .35em; white-space: nowrap; }
+  .qty i { font-style: normal; font-size: .62em; color: var(--text); opacity: .75; white-space: nowrap; }
+  .brief-block .ex-text, .watch-list .ex-text { flex-direction: row; align-items: center; gap: .2em .6em; flex: 1; justify-content: space-between; }
+  .brief-block .qty { flex-wrap: nowrap; }
+  .watch-list .ex-text { flex-wrap: wrap; }
+  .watch-list .no { width: 1.7em; height: 1.7em; font-size: .73em; }
+  #cards.many .card { font-size: 3.4vh; padding: 1.4vh 1.1vw; }
+  #cards.many .no { width: 5.5vh; height: 5.5vh; font-size: 3.2vh; }
+  #cards.many .team { font-size: 2.6vh; }
+  .ring-head { fill: var(--yellow); }
+  .dot { fill: var(--yellow); opacity: .22; transition: opacity .25s, r .25s; }
+  .dot[data-lit] { filter: drop-shadow(0 0 6px var(--yellow)) drop-shadow(0 0 12px var(--yellow)); transition: none; }
+  .dot[data-lit="0"] { fill: #fff; opacity: 1; r: 7px; }
+  .dot[data-lit="1"] { opacity: .85; r: 6px; }
+  .dot[data-lit="2"] { opacity: .65; r: 5.5px; }
+  .dot[data-lit="3"] { opacity: .45; r: 5px; }
+  .dot[data-lit="4"] { opacity: .3; r: 4px; }
+  .team {
+    position: absolute; top: 0; left: 50%; transform: translate(-50%, -70%);
+    background: var(--title); color: var(--title-ink, #fff); font-size: 3.2vh; padding: .5vh 1.2vw; border-radius: 1.2vh;
+    box-shadow: 0 0 2vh var(--title); white-space: nowrap;
+  }
+  .run-foot { display: grid; grid-template-columns: 1fr auto; gap: 1vh 2vw; align-items: center; }
+  .bar { grid-column: 1 / -1; height: 1.2vh; background: rgba(255,255,255,.08); border-radius: 1vh; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: currentColor; transition: width .2s linear; }
+  /* 실행 화면 아래 한 줄: 경과 · 다음 · 남은 시간 */
+  #run .run-head h1 { font-size: 4.5vh; }
+  #run .meta { font-size: 3.6vh; }
+  #run #ring { margin: 4vh 2vw; }
+  #run .run-foot { grid-template-columns: 1fr auto 1fr; gap: 2vh 2vw; align-items: end; position: relative; font-variant-numeric: tabular-nums; }
+  #run .bar { height: .7vh; }
+  #run .run-foot small { display: block; white-space: nowrap; color: var(--muted); font-size: 2.2vh; letter-spacing: .1vh; }
+  #run .run-foot b { font-weight: normal; font-size: 4.5vh; line-height: 1.2; }
+  #run .mid { text-align: center; min-width: 0; }
+  #run .next { color: var(--text); font-size: 3.4vh; line-height: 1.6; }
+  #run .right { text-align: right; }
+  /* 버튼은 마우스가 아래쪽에 있을 때만 */
+  #run .controls { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 1vh; padding: 1vh 1vw; background: rgba(0,0,0,.85); border-radius: 1.2vh; flex-wrap: nowrap; white-space: nowrap; opacity: 0; pointer-events: none; }
+  #watch .controls { opacity: 0; pointer-events: none; }
+  body.show-controls :is(#run, #watch) .controls, :is(#run, #watch) .controls:has(:focus-visible) { opacity: 1; pointer-events: auto; }
+  .next { color: var(--muted); font-size: 3.2vh; letter-spacing: .2vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .controls { opacity: .35; transition: opacity .2s; }
+  .controls:hover { opacity: 1; }
+  .controls button { font-size: 1.8vh; padding: .8vh 1.2vw; }
+  body.phase-work .clock, body.phase-work .phase, body.phase-work .bar { color: var(--red); }
+  body.phase-rest .clock, body.phase-rest .phase, body.phase-rest .bar { color: var(--blue); }
+  body.phase-prep .clock, body.phase-prep .phase, body.phase-prep .bar { color: var(--yellow); }
+  body.phase-done .clock, body.phase-done .phase, body.phase-done .bar { color: var(--purple); }
+  /* GET READY 동안엔 시계만 또렷하게, 나머지는 흐리게 */
+  .run-head, .run-foot, #ringSvg, #cards { transition: opacity .6s; }
+  body.phase-prep :is(.run-head, .run-foot, #ringSvg, #cards) { opacity: .12; }
+  body.paused .clock { animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .3; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ================= 설정 화면 ================= -->
+  <section id="setup">
+    <h1 id="titlePreview">TRANSITION</h1>
+    <h2 id="subPreview">ADAPTATION</h2>
+    <div class="summary" id="summary"></div>
+
+    <div class="panel">
+      <div class="panel-title">WORKOUT</div>
+      <div class="grid">
+        <label>제목<input id="title" value="TRANSITION"></label>
+        <label>부제<input id="subtitle" value="ADAPTATION"></label>
+        <label>운동 시간 (ON)
+          <div class="time-pair"><input id="workMin" type="number" min="0" value="3"><span>:</span><input id="workSec" type="number" min="0" max="59" value="0"></div>
+        </label>
+        <label>쉬는 시간 (OFF)
+          <div class="time-pair"><input id="restMin" type="number" min="0" value="1"><span>:</span><input id="restSec" type="number" min="0" max="59" value="0"></div>
+        </label>
+        <label>구간 끝나고 쉬는 시간 (0이면 OFF와 같게)
+          <div class="time-pair"><input id="blockRestMin" type="number" min="0" value="0"><span>:</span><input id="blockRestSec" type="number" min="0" max="59" value="0"></div>
+        </label>
+        <label>운동 방식
+          <select id="mode">
+            <option value="move">ON마다 다음 운동으로 이동</option>
+            <option value="loop">ON 동안 모든 운동 계속 돌기</option>
+          </select>
+        </label>
+        <label>라운드 (바퀴 수)<input id="rounds" type="number" min="1" value="3"></label>
+        <label>준비 카운트 (초)<input id="prep" type="number" min="0" value="10"></label>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="row" style="justify-content:space-between">
+        <div class="panel-title" style="margin:0">STATIONS · 구간별 운동</div>
+        <button class="ghost" id="addBlock">+ 구간 추가</button>
+      </div>
+      <p class="hint">구간 = 원 하나에 놓일 운동 묶음. 한 줄에 운동 하나씩 적으면 TV에 번호와 시계 방향 화살표로 나와요. “ON마다 이동” 방식이면 팀 이름은 처음 시작한 운동 번호(3번에서 시작 = 3팀)이고, ON마다 카드 위에 어느 팀이 거기 있어야 하는지 보여줘요. 운동 4개 × 라운드 3 = ON 12번. 개수·거리·무게를 같이 적으면 이름과 나눠서 보여줘요 (예: WALL BALL 20회, 1000M ROW, SLED PUSH 25M (116KG)).</p>
+      <div class="blocks" id="blocks"></div>
+    </div>
+
+    <div class="panel">
+      <div class="row" style="justify-content:space-between">
+        <div class="panel-title" style="margin:0">COLOR · 색상 / 배경</div>
+        <button class="ghost" id="resetLook" type="button">색상·배경 기본값</button>
+      </div>
+      <div class="row" id="presets" style="margin-top:12px"></div>
+      <div class="grid" style="margin-top:12px">
+        <label>제목 색<input id="titleColor" type="color" value="#8b5cf6"></label>
+        <label>부제 색<input id="subColor" type="color" value="#8b5cf6"></label>
+        <label>시간·라운드·RUN 글자 색<input id="infoColor" type="color" value="#fcd34d"></label>
+        <label>운동 이름 색<input id="exColor" type="color" value="#ff3b30"></label>
+        <label>운동(ON) 시계 색<input id="workColor" type="color" value="#ff3b30"></label>
+        <label>휴식(OFF) 시계 색<input id="restColor" type="color" value="#3ba7ff"></label>
+        <label>배경 색<input id="bgColor" type="color" value="#2a2a2a"></label>
+        <label>배경 사진<input id="bgFile" type="file" accept="image/*"></label>
+        <label>배경 사진 어둡게 <span id="dimVal"></span><input id="bgDim" type="range" min="0" max="90" value="50"></label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="ghost" id="clearBg" type="button">배경 사진 지우기</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">SOUND · 비프음</div>
+      <div class="grid">
+        <label>볼륨 <span id="volVal"></span><input id="volume" type="range" min="0" max="100" value="70"></label>
+        <label>음색
+          <select id="wave">
+            <option value="square">SQUARE (삑)</option>
+            <option value="sine">SINE (부드럽게)</option>
+            <option value="triangle">TRIANGLE</option>
+            <option value="sawtooth">SAWTOOTH (거칠게)</option>
+          </select>
+        </label>
+        <label>운동 시작음 높이 (Hz)<input id="workHz" type="number" min="100" max="4000" value="1320"></label>
+        <label>휴식 시작음 높이 (Hz)<input id="restHz" type="number" min="100" max="4000" value="660"></label>
+        <label>카운트다운음 높이 (Hz)<input id="countHz" type="number" min="100" max="4000" value="880"></label>
+        <label>카운트다운 시작 (끝나기 몇 초 전)<input id="countFrom" type="number" min="0" max="30" value="3"></label>
+        <label>삑 길이 (ms)<input id="beepMs" type="number" min="50" max="1500" value="180"></label>
+        <label>시작음 반복 횟수<input id="startRepeat" type="number" min="1" max="5" value="2"></label>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="ghost" data-test="work">운동음 듣기</button>
+        <button class="ghost" data-test="rest">휴식음 듣기</button>
+        <button class="ghost" data-test="count">카운트음 듣기</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">STOPWATCH · 스톱워치 운동</div>
+      <p class="hint">스톱워치 화면 왼쪽에 나와요. 한 줄에 운동 하나씩 (예: 1000M ROW). 비워두면 시계만 나와요.</p>
+      <textarea id="swWork" spellcheck="false" style="min-height:120px;line-height:1.5"></textarea>
+    </div>
+
+    <div class="row center" style="margin-top:28px">
+      <button class="big go" id="startBtn">START</button>
+      <button class="big" id="briefBtn">📋 회원 설명</button>
+      <button class="big" id="watchBtn">⏱ STOPWATCH</button>
+      <button class="big fsBtn">⛶ 전체화면</button>
+    </div>
+  </section>
+
+  <!-- ================= 실행 화면 ================= -->
+  <section id="run">
+    <div class="run-head">
+      <h1 id="runTitle"></h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div id="ring">
+      <svg id="ringSvg"></svg>
+      <div id="cards"></div>
+      <div class="center-clock">
+        <div class="phase" id="phase"></div>
+        <div class="clock" id="clock">0:00</div>
+      </div>
+    </div>
+    <div class="run-foot">
+      <div class="bar"><div id="barFill"></div></div>
+      <div><small>경과</small><b id="elapsed">0:00</b></div>
+      <div class="mid"><small>운동 <span id="onCount"></span></small><div class="next" id="next"></div></div>
+      <div class="right"><small>남은 시간 <span id="eta"></span></small><b id="remaining">0:00</b></div>
+      <div class="row controls" title="스페이스바: 일시정지 · ←: 이전 · →: 다음 · Esc: 정지">
+        <button id="prevBtn">◀ PREV</button>
+        <button id="pauseBtn">PAUSE</button>
+        <button id="skipBtn">SKIP ▶</button>
+        <button id="stopBtn" class="go">STOP</button>
+        <button class="fsBtn">⛶ 전체화면</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 회원 설명 화면 ================= -->
+  <section id="brief">
+    <div class="run-head">
+      <div><h1 id="briefTitle"></h1><h2 id="briefSub"></h2></div>
+      <div class="meta">오늘의 운동</div>
+    </div>
+    <div class="brief-chips" id="briefChips"></div>
+    <div class="brief-flow" id="briefFlow"></div>
+    <div class="run-foot">
+      <div class="next">ENTER 바로 시작 · ESC 나가기</div>
+      <div class="row controls" style="opacity:1">
+        <button id="briefStart" class="go">START</button>
+        <button id="briefExit">EXIT</button>
+        <button class="fsBtn">⛶ 전체화면</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 스톱워치 화면 ================= -->
+  <section id="watch">
+    <div class="run-head">
+      <div><h1 class="watchTitle"></h1><h2 class="watchSub"></h2></div>
+      <div class="meta" id="lapCount"></div>
+    </div>
+    <div class="watch-body">
+      <div class="watch-list" id="watchList"></div>
+      <div class="watch-main">
+        <div class="phase" id="watchPhase">STOPWATCH</div>
+        <div class="clock" id="watchClock">00:00.0</div>
+        <div class="laps" id="laps"></div>
+      </div>
+    </div>
+    <div class="run-foot">
+      <div class="next">SPACE 시작/정지 · L 랩 · R 초기화 · ESC 나가기</div>
+      <div class="row controls">
+        <button id="watchToggle" class="go">START</button>
+        <button id="lapBtn">LAP</button>
+        <button id="watchReset">RESET</button>
+        <button id="watchExit">EXIT</button>
+        <button class="fsBtn">⛶ 전체화면</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const FIELDS = ['title','subtitle','workMin','workSec','restMin','restSec','blockRestMin','blockRestSec','mode','rounds','prep','swWork','volume','wave','workHz','restHz','countHz','countFrom','beepMs','startRepeat'];
+// 색 입력 → CSS 변수
+const COLORS = { titleColor: '--title', subColor: '--sub', infoColor: '--yellow', exColor: '--ex', workColor: '--red', restColor: '--blue', bgColor: '--bg' };
+FIELDS.push(...Object.keys(COLORS), 'bgDim');
+const COLOR_DEFAULTS = Object.fromEntries([...Object.keys(COLORS), 'bgDim'].map(id => [id, $(id).value]));
+const BG_KEY = 'hyroxTimer.bg';
+let bgImage = null;
+try { bgImage = localStorage.getItem(BG_KEY); } catch {}
+const DEFAULT_BLOCKS = ['RUN\nSLED PUSH(116KG)\nRUN\nSKI ERG', 'RUN\nSB LUNGE(30/10)\nRUN\nBBJ'];
+const STORE_KEY = 'hyroxTimer.v1';
+
+/* ---------- 설정 저장/불러오기 ---------- */
+function blockValues() { return [...document.querySelectorAll('.block textarea')].map(t => t.value); }
+function save() {
+  const data = { blocks: blockValues() };
+  FIELDS.forEach(f => data[f] = $(f).value);
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch {}
+  updatePreview();
+}
+function load() {
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem(STORE_KEY)); } catch {}
+  if (data) FIELDS.forEach(f => { if (data[f] != null) $(f).value = data[f]; });
+  renderBlocks(data?.blocks?.length ? data.blocks : DEFAULT_BLOCKS);
+  updatePreview();
+}
+
+function renderBlocks(list) {
+  $('blocks').innerHTML = '';
+  list.forEach(text => addBlock(text));
+}
+function addBlock(text = '') {
+  const el = document.createElement('div');
+  el.className = 'block';
+  el.innerHTML = `<div class="block-head"><span></span><button class="ghost" type="button">삭제</button></div><textarea spellcheck="false"></textarea>`;
+  el.querySelector('textarea').value = text;
+  el.querySelector('button').onclick = () => {
+    if (document.querySelectorAll('.block').length > 1) { el.remove(); numberBlocks(); save(); }
+  };
+  $('blocks').appendChild(el);
+  numberBlocks();
+}
+function numberBlocks() {
+  document.querySelectorAll('.block-head span').forEach((s, i) => s.textContent = `구간 ${i + 1}`);
+}
+
+const num = (id, min = 0) => Math.max(min, parseInt($(id).value, 10) || 0);
+const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const fmtLabel = s => s % 60 === 0 ? `${s / 60}MIN` : (s < 60 ? `${s}SEC` : fmt(s));
+
+function config() {
+  return {
+    work: num('workMin') * 60 + num('workSec'),
+    rest: num('restMin') * 60 + num('restSec'),
+    blockRest: num('blockRestMin') * 60 + num('blockRestSec'),
+    rounds: num('rounds', 1),
+    prep: num('prep'),
+    move: $('mode').value === 'move',
+    blocks: blockValues().map(t => t.split('\n').map(s => s.trim()).filter(Boolean)),
+  };
+}
+
+function updatePreview() {
+  const c = config();
+  $('titlePreview').textContent = $('title').value || 'WORKOUT';
+  $('subPreview').textContent = $('subtitle').value;
+  $('volVal').textContent = $('volume').value + '%';
+  $('dimVal').textContent = $('bgDim').value + '%';
+  for (const [id, v] of Object.entries(COLORS)) document.documentElement.style.setProperty(v, $(id).value);
+  // 팀 표시 글씨: 제목 색이 밝으면(노랑 등) 검은 글씨, 어두우면 흰 글씨
+  const [r, g, b] = $('titleColor').value.match(/\w\w/g).map(h => parseInt(h, 16));
+  document.documentElement.style.setProperty('--title-ink', r * .299 + g * .587 + b * .114 > 160 ? '#111' : '#fff');
+  const dim = `rgba(0,0,0,${$('bgDim').value / 100})`;
+  document.body.style.backgroundImage = bgImage ? `linear-gradient(${dim}, ${dim}), url("${bgImage}")` : '';
+  $('summary').innerHTML =
+    `${fmtLabel(c.work)} <span class="red">ON</span><br>` +
+    (c.rest ? `${fmtLabel(c.rest)} <span class="blue">OFF</span><br>` : '') +
+    `${c.rounds}ROUNDS` +
+    `<div class="hint" id="planInfo" style="text-align:center;font-size:14px"></div>`;
+  updatePlanInfo();
+}
+
+const clockAt = ms => new Date(ms).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+const sumSecs = list => list.reduce((t, s) => t + s.secs, 0);
+function updatePlanInfo() {
+  const s = buildSchedule(config()), total = sumSecs(s);
+  $('planInfo').textContent = `총 ON ${s.filter(x => x.type === 'work').length}번 · 전체 ${fmt(total)} · 지금 시작하면 ${clockAt(Date.now() + total * 1000)}에 끝나요`;
+}
+setInterval(() => document.body.classList.contains('running') || updatePlanInfo(), 15000);
+
+/* ---------- 순서 만들기: 준비 → 라운드 × 구간 × (이동 방식이면 운동 수만큼) ON, OFF ---------- */
+function buildSchedule(c) {
+  const steps = [];
+  if (c.prep > 0) steps.push({ type: 'prep', secs: c.prep });
+  for (let r = 1; r <= c.rounds; r++) {
+    c.blocks.forEach((lines, b) => {
+      const moves = c.move ? lines.length : 1;
+      for (let m = 0; m < moves; m++) {
+        steps.push({ type: 'work', secs: c.work, round: r, block: b, move: m, moves });
+        // 구간의 마지막 운동 뒤에는 "구간 끝나고 쉬는 시간"이 있으면 그걸 씀
+        const rest = m === moves - 1 && c.blockRest > 0 ? c.blockRest : c.rest;
+        if (rest > 0) steps.push({ type: 'rest', secs: rest, round: r, block: b, move: m, moves });
+      }
+    });
+  }
+  if (steps.at(-1)?.type === 'rest') steps.pop(); // 마지막 휴식은 생략
+  return steps.filter(s => s.secs > 0);
+}
+// 간단 자체 점검
+(() => {
+  const s = buildSchedule({ work: 180, rest: 60, rounds: 2, prep: 10, blocks: [['a'], ['b']] });
+  console.assert(s.length === 1 + 2 * 2 * 2 - 1, 'schedule length', s);
+  console.assert(s[0].type === 'prep' && s.at(-1).type === 'work' && s.at(-1).block === 1, 'schedule order', s);
+  const m = buildSchedule({ work: 60, rest: 0, rounds: 3, prep: 0, move: true, blocks: [['a', 'b', 'c', 'd']] });
+  console.assert(m.length === 12 && m.at(-1).round === 3 && m.at(-1).move === 3, 'move schedule', m);
+  const br = buildSchedule({ work: 180, rest: 60, blockRest: 120, rounds: 1, prep: 0, move: true, blocks: [['a', 'b'], ['r', 'r']] });
+  console.assert(br.filter(x => x.type === 'rest').map(x => x.secs).join() === '60,120,60', 'block rest', br);
+})();
+
+/* ---------- 비프음 (Web Audio) ---------- */
+let audio;
+function beep(hz, ms = num('beepMs', 50), at = 0) {
+  audio ??= new AudioContext();
+  const t = audio.currentTime + at;
+  const osc = audio.createOscillator(), gain = audio.createGain();
+  osc.type = $('wave').value;
+  osc.frequency.value = hz;
+  const vol = num('volume') / 100 * 0.6;
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(vol, t + 0.01);
+  gain.gain.setValueAtTime(vol, t + ms / 1000 - 0.02);
+  gain.gain.linearRampToValueAtTime(0, t + ms / 1000);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(t); osc.stop(t + ms / 1000 + 0.02);
+}
+function phaseBeep(type) {
+  const hz = type === 'rest' ? num('restHz', 100) : num('workHz', 100);
+  const ms = num('beepMs', 50) * 2;
+  for (let i = 0; i < num('startRepeat', 1); i++) beep(hz, ms, i * (ms + 90) / 1000);
+}
+
+/* ---------- 타이머 ---------- */
+let cfg, steps, idx, endAt, pausedLeft, lastSec, ticker, wakeLock;
+
+function start() {
+  cfg = config();
+  if (!cfg.blocks.length || cfg.work <= 0) return alert('운동 시간과 구간을 하나 이상 입력해 주세요.');
+  steps = buildSchedule(cfg);
+  audio ??= new AudioContext(); audio.resume();
+  navigator.wakeLock?.request('screen').then(l => wakeLock = l).catch(() => {});
+  $('runTitle').textContent = $('title').value || 'WORKOUT';
+  document.body.classList.add('running');
+  goTo(0);
+  ticker = setInterval(tick, 100);
+}
+
+function goTo(i) {
+  idx = i;
+  pausedLeft = null;
+  document.body.classList.remove('paused');
+  $('pauseBtn').textContent = 'PAUSE';
+  if (idx >= steps.length) return finish();
+  const s = steps[idx];
+  endAt = performance.now() + s.secs * 1000;
+  lastSec = s.secs;
+  document.body.className = document.body.className.replace(/phase-\w+/g, '') + ' phase-' + s.type;
+  $('phase').innerHTML = { prep: 'GET READY', work: 'ON', rest: 'OFF' }[s.type];
+  $('meta').innerHTML = s.round ? [
+    `ROUND ${s.round} / ${cfg.rounds}`,
+    cfg.blocks.length > 1 && `구간 ${s.block + 1} / ${cfg.blocks.length}`,
+  ].filter(Boolean).join(' · ') : '';
+  renderStations(s);
+  const n = steps[idx + 1];
+  $('next').textContent = !n ? 'NEXT ▸ FINISH'
+    : n.type === 'rest' ? `NEXT ▸ OFF ${fmt(n.secs)}`
+    : cfg.move && n.block === s.block && n.move > 0 ? `NEXT ▸ 모든 팀 시계 방향으로 한 칸 이동 ➜`
+    : `NEXT ▸ ON · ${n.round > (s.round ?? 0) ? 'ROUND ' + n.round + ' · ' : ''}${cfg.move ? '처음 자리에서 시작' : `구간 ${n.block + 1}`}`;
+  const works = steps.filter(x => x.type === 'work').length;
+  $('onCount').textContent = `${steps.slice(0, idx + 1).filter(x => x.type === 'work').length} / ${works}`;
+  if (s.type !== 'prep') phaseBeep(s.type);
+  draw(s.secs * 1000);
+}
+
+const esc = t => t.replace(/[<&]/g, ch => ch === '<' ? '&lt;' : '&amp;');
+
+// "WALL BALL 20회", "1000M ROW", "SLED PUSH(116KG) 25M" → 운동 이름과 개수·거리·무게로 나누기
+const UNIT = '(?:개|회|번|세트|걸음|미터|칼로리|분|초|cals?|reps?|kg|lbs?|km|cm|in|m|min|sec|s)씩?';
+const QTY = `[x×]?\\d[\\d.,~+x×-]*\\s*(?:${UNIT})?(?:\\s*/\\s*\\d[\\d.,]*\\s*(?:${UNIT})?)*`;
+const QTY_HEAD = new RegExp(`^(${QTY})\\s+(?=\\S)`, 'i'), QTY_TAIL = new RegExp(`(?:\\s+|(?<=[가-힣]))(${QTY})$`, 'i');
+function splitEx(line) {
+  const paren = [], head = [], tail = [];
+  let name = line.replace(/\(([^)]*\d[^)]*)\)/g, (_, x) => { paren.push(x.trim()); return ' '; }).trim(), m;
+  while ((m = name.match(QTY_TAIL))) { tail.unshift(m[1].trim()); name = name.slice(0, m.index).trim(); }
+  // 맨 앞 숫자 1은 "1 ARM ROW" 같은 이름으로 봄
+  while ((m = name.match(QTY_HEAD)) && m[1].trim() !== '1') { head.push(m[1].trim()); name = name.slice(m[0].length).trim(); }
+  return name ? { name, qty: [...head, ...tail, ...paren] } : { name: line, qty: [] };
+}
+[['WALL BALL 20회', 'WALL BALL', '20회'], ['1000M ROW', 'ROW', '1000M'], ['20 CAL ROW', 'ROW', '20 CAL'], ['SLED PUSH(116KG) 25M', 'SLED PUSH', '25M · 116KG'],
+ ['SB LUNGE(30/10)', 'SB LUNGE', '30/10'], ['버피 20개', '버피', '20개'], ['버피20개', '버피', '20개'], ['20 MB SLAM', 'MB SLAM', '20'], ['WALL BALL 20 6KG/4KG', 'WALL BALL', '20 · 6KG/4KG'],
+ ['1 ARM ROW', '1 ARM ROW', ''], ['BOX JUMP OVER', 'BOX JUMP OVER', ''], ['SQUAT 10X3', 'SQUAT', '10X3'], ['1000', '1000', '']].forEach(([l, n, q]) => {
+  const r = splitEx(l);
+  console.assert(r.name === n && r.qty.join(' · ') === q, 'splitEx', l, r);
+});
+const exHtml = line => {
+  const { name, qty } = splitEx(line);
+  return `<span class="ex-text"><span class="${/^run\b/i.test(name) ? 'yellow' : 'ex'}">${esc(name)}</span>${qty.length ? `<span class="qty">${qty.map((q, i) => i ? `<i>${esc(q)}</i>` : `<b>${esc(q)}</b>`).join('')}</span>` : ''}</span>`;
+};
+
+// 운동 중엔 지금 구간, 휴식/준비 중엔 다음 운동 구간 하나만 보여줌
+let shownBlock = 0, shownMove = 0;
+function renderStations(s) {
+  const w = s.type === 'work' ? s : steps.slice(idx).find(x => x.type === 'work') ?? s;
+  shownBlock = w.block ?? 0;
+  shownMove = w.move ?? 0;
+  drawRing();
+}
+
+const DOT_GAP = 32;      // 점 사이 간격(px)
+const DOT_STEP_MS = 45;  // 불빛이 한 칸 넘어가는 시간 (작을수록 빠름)
+const TRAIL = [0, 1, 2, 3, 4]; // 한 묶음 5개, 밝기는 CSS의 data-lit 단계
+let chaseTimer;
+// 운동들을 시계 방향 원 위에 배치 → 3번에서 시작한 팀도 3 → 4 → 1 → 2 순서가 보이게
+function drawRing() {
+  const lines = cfg?.blocks[shownBlock] ?? [];
+  const n = lines.length, box = $('ring').getBoundingClientRect();
+  const W = box.width, H = box.height, cx = W / 2, cy = H / 2, rx = W * .44, ry = H * .46;
+  const ang = i => (-90 - 180 / n + 360 * i / n) * Math.PI / 180; // 4개면 네 모서리
+  const pt = a => [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+
+  $('cards').classList.toggle('many', n > 4);
+  $('cards').innerHTML = lines.map((l, i) => {
+    const [x, y] = n > 1 ? pt(ang(i)) : [cx, cy + ry];
+    // 이동 방식: 이 운동에 지금 있어야 할 팀 (팀 이름 = 처음 시작한 운동 번호)
+    const team = cfg.move ? `<span class="team">${((i - shownMove) % n + n) % n + 1}팀</span>` : '';
+    return `<div class="card" style="left:${x}px;top:${y}px">${team}<span class="no">${i + 1}</span>${exHtml(l)}</div>`;
+  }).join('');
+  // 운동이 5개 이상이면 양옆 카드가 화면 밖으로 나갈 수 있어서 안쪽으로 당김
+  for (const c of $('cards').children) {
+    const hw = c.offsetWidth / 2, hh = c.offsetHeight / 2;
+    c.style.left = Math.min(Math.max(parseFloat(c.style.left), hw), W - hw) + 'px';
+    c.style.top = Math.min(Math.max(parseFloat(c.style.top), hh), H - hh) + 'px';
+  }
+
+  clearInterval(chaseTimer);
+  if (n < 2) return $('ringSvg').innerHTML = '';
+
+  // 원 위에 같은 간격으로 점(전구) 배치
+  const fine = Array.from({ length: 2001 }, (_, k) => pt(ang(0) + 2 * Math.PI * k / 2000));
+  let total = 0;
+  const acc = fine.map((p, k) => k ? total += Math.hypot(p[0] - fine[k - 1][0], p[1] - fine[k - 1][1]) : 0);
+  const count = Math.round(total / DOT_GAP), dots = [];
+  for (let d = 0, k = 0; d < count; d++) {
+    while (acc[k] < total * d / count) k++;
+    dots.push(fine[k]);
+  }
+
+  let svg = dots.map(([x, y]) => `<circle class="dot" cx="${x}" cy="${y}" r="3"/>`).join('');
+  for (let i = 0; i < n; i++) {
+    const m = ang(i) + Math.PI / n;
+    const [mx, my] = pt(m), rot = Math.atan2(ry * Math.cos(m), -rx * Math.sin(m)) * 180 / Math.PI;
+    const s = Math.min(W, H) * .045;
+    svg += `<polygon class="ring-head" points="${s},0 ${-s * .7},${-s * .75} ${-s * .7},${s * .75}" transform="translate(${mx},${my}) rotate(${rot})"/>`;
+  }
+  $('ringSvg').innerHTML = svg;
+
+  // 구간마다 5개짜리 불빛 묶음이 시계 방향으로 한 칸씩 켜지며 이동 (맨 앞이 가장 밝음)
+  const els = [...$('ringSvg').querySelectorAll('.dot')];
+  const sets = Array.from({ length: n }, (_, i) => Math.round(count * i / n));
+  let head = 0;
+  const step = () => {
+    els.forEach(e => e.removeAttribute('data-lit'));
+    for (const start of sets) TRAIL.forEach((_, t) => els[((head + start - t) % count + count) % count].dataset.lit = t);
+    head = (head + 1) % count;
+  };
+  step();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) chaseTimer = setInterval(step, DOT_STEP_MS);
+}
+window.addEventListener('resize', () => document.body.classList.contains('running') && drawRing());
+
+// 남은 전체 시간으로 예상 종료 시각 계산 (일시정지 중엔 계속 뒤로 밀림)
+function updateEta(leftMs) {
+  $('eta').textContent = `· 예상 종료 ${clockAt(Date.now() + leftMs + sumSecs(steps.slice(idx + 1)) * 1000)}`;
+}
+
+function tick() {
+  if (pausedLeft != null) return updateEta(pausedLeft);
+  const left = endAt - performance.now();
+  const sec = Math.ceil(left / 1000);
+  if (sec !== lastSec) {
+    lastSec = sec;
+    if (sec > 0 && sec <= num('countFrom')) beep(num('countHz', 100));
+  }
+  if (left <= 0) return goTo(idx + 1);
+  draw(left);
+}
+
+function draw(leftMs) {
+  const s = steps[idx];
+  $('clock').textContent = fmt(Math.ceil(leftMs / 1000));
+  updateEta(leftMs);
+  $('barFill').style.width = (100 - leftMs / (s.secs * 10)) + '%';
+  const left = Math.ceil(leftMs / 1000) + sumSecs(steps.slice(idx + 1));
+  $('remaining').textContent = fmt(left);
+  $('elapsed').textContent = fmt(sumSecs(steps) - left);
+}
+
+function togglePause() {
+  if (idx >= steps.length) return;
+  if (pausedLeft == null) {
+    pausedLeft = endAt - performance.now();
+    $('pauseBtn').textContent = 'RESUME';
+  } else {
+    endAt = performance.now() + pausedLeft;
+    pausedLeft = null;
+    $('pauseBtn').textContent = 'PAUSE';
+  }
+  document.body.classList.toggle('paused', pausedLeft != null);
+}
+
+function finish() {
+  clearInterval(ticker);
+  document.body.className = document.body.className.replace(/phase-\w+/g, '') + ' phase-done';
+  $('phase').textContent = 'FINISH';
+  $('clock').textContent = '0:00';
+  $('meta').textContent = 'GOOD JOB 🔥';
+  $('eta').textContent = '';
+  $('next').textContent = '';
+  $('remaining').textContent = '0:00';
+  $('elapsed').textContent = fmt(sumSecs(steps));
+  $('barFill').style.width = '100%';
+  [0, .25, .5].forEach(t => beep(num('workHz', 100), 300, t));
+}
+
+function stop() {
+  clearInterval(ticker);
+  clearInterval(chaseTimer);
+  wakeLock?.release().catch(() => {});
+  document.body.className = '';
+}
+
+/* ---------- 이벤트 ---------- */
+$('setup').addEventListener('input', save);
+$('bgFile').onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    bgImage = reader.result;
+    try { localStorage.setItem(BG_KEY, bgImage); }
+    catch { alert('사진이 커서 저장은 못 했어요. 지금 화면에서는 쓸 수 있지만, 다시 열면 사라져요. (약 4MB 이하 사진 권장)'); }
+    updatePreview();
+  };
+  reader.readAsDataURL(file);
+};
+$('clearBg').onclick = () => {
+  bgImage = null;
+  $('bgFile').value = '';
+  try { localStorage.removeItem(BG_KEY); } catch {}
+  updatePreview();
+};
+$('resetLook').onclick = () => {
+  for (const [id, v] of Object.entries(COLOR_DEFAULTS)) $(id).value = v;
+  $('clearBg').onclick();
+  save();
+};
+/* ---------- 추천 색 조합: 제목 · 부제 · 정보 · 운동 · ON · OFF · 배경 ---------- */
+const PRESETS = {
+  '블랙 & 옐로': ['#ffd60a', '#9ca3af', '#ffffff', '#ffffff', '#ffd60a', '#6b7280', '#0a0a0a'],
+  '클래식 레드': ['#ffffff', '#9ca3af', '#ffffff', '#ffffff', '#ff3b30', '#60a5fa', '#111111'],
+  '오렌지': ['#ff7a1a', '#a1a1aa', '#ffffff', '#ffffff', '#ff7a1a', '#22d3ee', '#121212'],
+  '네온 그린': ['#e5e7eb', '#6b7280', '#a3e635', '#ffffff', '#a3e635', '#38bdf8', '#0b0f0c'],
+};
+$('presets').innerHTML = Object.entries(PRESETS).map(([name, c]) =>
+  `<button type="button" class="ghost preset" data-name="${name}" style="color:${c[4]};border-color:${c[4]};background:${c[6]};font-size:13px;padding:8px 14px">` +
+  `<span style="color:${c[0]}">■</span><span style="color:${c[4]}">■</span><span style="color:${c[5]}">■</span> ${name}</button>`).join('');
+$('presets').onclick = e => {
+  const b = e.target.closest('.preset');
+  if (!b) return;
+  Object.keys(COLORS).forEach((id, i) => $(id).value = PRESETS[b.dataset.name][i]);
+  updatePreview();
+  save();
+};
+$('addBlock').onclick =() => { addBlock(''); save(); };
+$('startBtn').onclick = start;
+$('pauseBtn').onclick = togglePause;
+$('skipBtn').onclick = () => idx < steps.length && goTo(idx + 1);
+const goPrev = () => idx > 0 && idx < steps.length && goTo(idx - 1);
+$('prevBtn').onclick = goPrev;
+// 실행·스톱워치 화면 버튼: 마우스가 화면 아래쪽(4분의 1)에 있을 때만 보임
+const showControls = e => document.body.classList.toggle('show-controls', e.clientY > innerHeight * .75);
+addEventListener('pointermove', showControls);
+addEventListener('pointerdown', showControls);
+document.documentElement.addEventListener('mouseleave', () => document.body.classList.remove('show-controls'));
+$('stopBtn').onclick = stop;
+const toggleFullscreen = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+document.querySelectorAll('.fsBtn').forEach(b => b.onclick = toggleFullscreen);
+document.addEventListener('fullscreenchange', () =>
+  document.querySelectorAll('.fsBtn').forEach(b => b.textContent = document.fullscreenElement ? '⛶ 창 모드' : '⛶ 전체화면'));
+document.querySelectorAll('[data-test]').forEach(b => b.onclick = () => {
+  const t = b.dataset.test;
+  t === 'count' ? beep(num('countHz', 100)) : phaseBeep(t);
+});
+/* ---------- 스톱워치 ---------- */
+let swAcc = 0, swStart = null, swTicker, swLaps = [];
+const swElapsed = () => swAcc + (swStart != null ? performance.now() - swStart : 0);
+function fmtWatch(ms) {
+  const t = Math.floor(ms / 100), h = Math.floor(t / 36000), m = Math.floor(t / 600) % 60, s = Math.floor(t / 10) % 60;
+  const pad = n => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}.${t % 10}`;
+}
+function swDraw() {
+  $('watchClock').innerHTML = [...fmtWatch(swElapsed())].map(c => `<span class="${/\d/.test(c) ? 'd' : 's'}">${c}</span>`).join('');
+}
+function swSetState() {
+  const on = swStart != null, body = document.body.classList;
+  body.toggle('phase-work', on);
+  body.toggle('paused', !on && swAcc > 0);
+  $('watchToggle').textContent = on ? 'PAUSE' : swAcc ? 'RESUME' : 'START';
+  $('watchPhase').textContent = on ? 'RUNNING' : swAcc ? 'PAUSED' : 'STOPWATCH';
+}
+function swToggle() {
+  if (swStart == null) { swStart = performance.now(); audio ??= new AudioContext(); audio.resume(); phaseBeep('work'); }
+  else { swAcc += performance.now() - swStart; swStart = null; phaseBeep('rest'); }
+  swSetState();
+}
+function swLap() {
+  if (swStart == null) return;
+  const total = swElapsed();
+  swLaps.push(total);
+  beep(num('countHz', 100));
+  const splits = swLaps.map((t, i) => t - (swLaps[i - 1] ?? 0)), best = Math.min(...splits);
+  // 최근 랩이 위로, 화면에는 최근 6개만
+  $('laps').innerHTML = splits.map((d, i) => [i, d]).reverse().slice(0, 6).map(([i, d]) =>
+    `<span class="lap-no">LAP ${i + 1}</span><span class="${splits.length > 1 && d === best ? 'best' : ''}">${fmtWatch(d)}</span><span class="lap-total">${fmtWatch(swLaps[i])}</span>`).join('');
+  $('lapCount').textContent = `LAP ${swLaps.length}`;
+}
+function swReset() {
+  swAcc = 0; swStart = null; swLaps = [];
+  $('laps').innerHTML = ''; $('lapCount').textContent = '';
+  swSetState(); swDraw();
+}
+function openWatch() {
+  document.querySelectorAll('.watchTitle').forEach(e => e.textContent = $('title').value || 'WORKOUT');
+  document.querySelectorAll('.watchSub').forEach(e => e.textContent = $('subtitle').value);
+  $('watchList').innerHTML = $('swWork').value.split('\n').map(s => s.trim()).filter(Boolean).map((l, i) =>
+    `<div><span class="no">${i + 1}</span>${exHtml(l)}</div>`).join('');
+  document.body.className = 'watching';
+  fitWatch();
+  navigator.wakeLock?.request('screen').then(l => wakeLock = l).catch(() => {});
+  swReset();
+  swTicker = setInterval(swDraw, 50);
+}
+// 운동이 많으면 목록이 안 잘릴 때까지 글자를 줄임
+function fitWatch() {
+  const w = $('watchList');
+  if (!document.body.classList.contains('watching')) return;
+  let size = innerHeight * .044 + 1;
+  do w.style.fontSize = (size -= 1) + 'px';
+  while (size > 8 && w.scrollHeight > w.clientHeight);
+}
+addEventListener('resize', fitWatch);
+function closeWatch() {
+  clearInterval(swTicker);
+  swReset();
+  wakeLock?.release().catch(() => {});
+  document.body.className = '';
+}
+/* ---------- 회원 설명 화면 ---------- */
+// 연속으로 같은 운동(RUN, RUN, RUN…)은 "RUN ×3" 한 줄로 묶기
+function groupLines(lines) {
+  const g = [];
+  lines.forEach(l => g.at(-1)?.name === l ? g.at(-1).n++ : g.push({ name: l, n: 1 }));
+  return g;
+}
+console.assert(JSON.stringify(groupLines(['a', 'r', 'r', 'b', 'r'])) === '[{"name":"a","n":1},{"name":"r","n":2},{"name":"b","n":1},{"name":"r","n":1}]', 'groupLines');
+function openBrief() {
+  const c = config(), s = buildSchedule(c), total = sumSecs(s);
+  const blocks = c.blocks.filter(l => l.length);
+  if (!blocks.length || c.work <= 0) return alert('운동 시간과 구간을 하나 이상 입력해 주세요.');
+  $('briefTitle').textContent = $('title').value || 'WORKOUT';
+  $('briefSub').textContent = $('subtitle').value;
+  $('briefChips').innerHTML =
+    `<div><span class="red">ON</span> ${fmt(c.work)}</div>` +
+    (c.rest ? `<div><span class="blue">OFF</span> ${fmt(c.rest)}</div>` : '') +
+    (c.blockRest ? `<div><span class="blue">구간 끝 OFF</span> ${fmt(c.blockRest)}</div>` : '') +
+    `<div>${c.rounds} 라운드</div>` +
+    `<div>운동 ${s.filter(x => x.type === 'work').length}번</div>` +
+    `<div>전체 ${fmt(total)}</div>`;
+  const arrow = `<div class="brief-arrow">➜${c.blockRest ? `<small>쉬기 ${fmt(c.blockRest)}</small>` : ''}</div>`;
+  const how = c.move ? '한 운동씩 · 쉬는 동안 다음 운동으로' : 'ON 동안 아래 운동을 계속 돌기';
+  $('briefFlow').innerHTML = blocks.map((lines, b) => {
+    let no = 0;
+    const items = groupLines(lines).map(g => {
+      no += c.move ? g.n : 1;
+      const times = c.move && g.n > 1 ? `<span class="times">× ${g.n}번</span>` : '';
+      return `<div class="item"><span class="no">${c.move && g.n > 1 ? `${no - g.n + 1}-${no}` : no}</span>${exHtml(g.name)}${times}</div>`;
+    }).join('');
+    return (b ? arrow : '') +
+      `<div class="brief-block"><h3>${blocks.length > 1 ? `구간 ${b + 1}` : '운동 순서'}</h3><div class="how">${how}</div>${items}</div>`;
+  }).join('') + (c.rounds > 1 ? `${arrow}<div class="brief-loop">↻<br>처음부터<br>× ${c.rounds}바퀴</div>` : '');
+  document.body.className = 'briefing';
+  fitBrief();
+}
+// 넘치면 글자·박스를 조금씩 줄여서 한 화면에 다 들어가게
+function fitBrief() {
+  const f = $('briefFlow');
+  if (!document.body.classList.contains('briefing')) return;
+  let size = innerHeight * .045;
+  do f.style.setProperty('--bf', (size -= 1) + 'px');
+  while (size > 8 && (f.scrollHeight > f.clientHeight || f.scrollWidth > f.clientWidth));
+}
+addEventListener('resize', fitBrief);
+const closeBrief = () => document.body.className = '';
+$('briefBtn').onclick = openBrief;
+$('briefExit').onclick = closeBrief;
+$('briefStart').onclick = () => { closeBrief(); start(); };
+
+$('watchBtn').onclick = openWatch;
+$('watchToggle').onclick = swToggle;
+$('lapBtn').onclick = swLap;
+$('watchReset').onclick = swReset;
+$('watchExit').onclick = closeWatch;
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'BUTTON') e.target.blur(); // 방금 누른 버튼이 스페이스로 한 번 더 눌리는 것 방지
+  if (document.body.classList.contains('briefing')) {
+    if (e.code === 'Enter') { closeBrief(); start(); }
+    if (e.code === 'Escape') closeBrief();
+    if (e.code === 'KeyF') toggleFullscreen();
+    return;
+  }
+  if (document.body.classList.contains('watching')) {
+    if (e.code === 'Space') { e.preventDefault(); swToggle(); }
+    if (e.code === 'KeyL') swLap();
+    if (e.code === 'KeyR') swReset();
+    if (e.code === 'Escape') closeWatch();
+    if (e.code === 'KeyF') toggleFullscreen();
+    return;
+  }
+  if (!document.body.classList.contains('running')) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+  if (e.code === 'ArrowRight') idx < steps.length && goTo(idx + 1);
+  if (e.code === 'ArrowLeft') goPrev();
+  if (e.code === 'Escape') stop();
+  if (e.code === 'KeyF') toggleFullscreen();
+});
+
+load();
+</script>
+</body>
+</html>
